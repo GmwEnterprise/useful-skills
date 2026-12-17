@@ -1,0 +1,68 @@
+#!/bin/bash
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PACKAGE_DIR="$(dirname "$SCRIPT_DIR")/packages/docx"
+ORIGINAL_PWD="$(pwd)"
+
+if [ $# -eq 0 ]; then
+    echo "Usage: docx-fill <template.docx> [output.docx] [--data values.json] [--set KEY=VALUE]"
+    echo ""
+    echo "Replaces {{key}}, \${key} and 【key】 placeholders while preserving formatting."
+    exit 1
+fi
+
+INPUT_DOCX="$1"
+shift
+
+if [[ "$INPUT_DOCX" != /* ]]; then
+    INPUT_DOCX="$ORIGINAL_PWD/$INPUT_DOCX"
+fi
+
+OUTPUT_DOCX=""
+if [ $# -gt 0 ] && [[ "$1" != --* ]]; then
+    OUTPUT_DOCX="$1"
+    shift
+    if [[ "$OUTPUT_DOCX" != /* ]]; then
+        OUTPUT_DOCX="$ORIGINAL_PWD/$OUTPUT_DOCX"
+    fi
+fi
+
+EXTRA_ARGS=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --data)
+            EXTRA_ARGS+=("$1")
+            shift
+            if [ $# -eq 0 ]; then
+                echo "Error: --data requires a JSON file path" >&2
+                exit 1
+            fi
+            DATA_FILE="$1"
+            if [[ "$DATA_FILE" != /* ]]; then
+                DATA_FILE="$ORIGINAL_PWD/$DATA_FILE"
+            fi
+            EXTRA_ARGS+=("$DATA_FILE")
+            ;;
+        *)
+            EXTRA_ARGS+=("$1")
+            ;;
+    esac
+    shift
+done
+
+cd "$PACKAGE_DIR"
+
+if ! command -v uv &> /dev/null; then
+    echo "Error: uv is not installed. Please install uv first:" >&2
+    echo "  curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
+    exit 1
+fi
+
+uv sync --quiet
+
+if [ -n "$OUTPUT_DOCX" ]; then
+    uv run python main.py fill "$INPUT_DOCX" "$OUTPUT_DOCX" "${EXTRA_ARGS[@]}"
+else
+    uv run python main.py fill "$INPUT_DOCX" "${EXTRA_ARGS[@]}"
+fi

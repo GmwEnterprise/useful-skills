@@ -9,11 +9,13 @@ if ($args.Count -eq 0) {
     Write-Host "Usage: docx-write.ps1 <input.md> [output.docx] [options]"
     Write-Host ""
     Write-Host "Options:"
+    Write-Host "  --template <file.docx>  Use existing .docx as style/layout template"
     Write-Host "  --style-config <file>   Path to JSON style config"
     Write-Host "  --body-font <font>      Override body font"
     Write-Host "  --body-size <pt>        Override body size"
     Write-Host "  --h1-size <pt>          Override Heading 1 size"
     Write-Host "  --image-max-width <in>  Override image max width"
+    Write-Host "  --skip-validation       Skip post-generation validation"
     exit 1
 }
 
@@ -35,17 +37,17 @@ if ($remaining.Count -gt 0 -and -not $remaining[0].StartsWith("--")) {
 $extraArgs = @()
 for ($i = 0; $i -lt $remaining.Count; $i++) {
     $arg = $remaining[$i]
-    if ($arg -eq "--style-config") {
+    if ($arg -eq "--style-config" -or $arg -eq "--template") {
         if ($i + 1 -ge $remaining.Count) {
-            Write-Error "Error: --style-config requires a file path"
+            Write-Error "Error: $arg requires a file path"
             exit 1
         }
         $extraArgs += $arg
-        $stylePath = $remaining[$i + 1]
-        if (-not [System.IO.Path]::IsPathRooted($stylePath)) {
-            $stylePath = Join-Path $OriginalPwd $stylePath
+        $pathArg = $remaining[$i + 1]
+        if (-not [System.IO.Path]::IsPathRooted($pathArg)) {
+            $pathArg = Join-Path $OriginalPwd $pathArg
         }
-        $extraArgs += $stylePath
+        $extraArgs += $pathArg
         $i++
         continue
     }

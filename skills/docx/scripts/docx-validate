@@ -1,0 +1,31 @@
+#!/bin/bash
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PACKAGE_DIR="$(dirname "$SCRIPT_DIR")/packages/docx"
+ORIGINAL_PWD="$(pwd)"
+
+if [ $# -eq 0 ]; then
+    echo "Usage: docx-validate <file.docx> [--json] [--strict]"
+    echo ""
+    echo "Checks hyperlinks, images, headings, placeholders and common layout issues."
+    exit 1
+fi
+
+DOCX_FILE="$1"
+shift
+
+if [[ "$DOCX_FILE" != /* ]]; then
+    DOCX_FILE="$ORIGINAL_PWD/$DOCX_FILE"
+fi
+
+cd "$PACKAGE_DIR"
+
+if ! command -v uv &> /dev/null; then
+    echo "Error: uv is not installed. Please install uv first:" >&2
+    echo "  curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
+    exit 1
+fi
+
+uv sync --quiet
+uv run python main.py validate "$DOCX_FILE" "$@"
