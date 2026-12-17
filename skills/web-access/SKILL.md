@@ -1,22 +1,24 @@
 ---
 name: web-access
-description: 通用网络检索技能，分多层通道指示如何进行有效的网络检索任务。适用于需要访问通用网络信息、搜索定位、抓取网页、联网核实或调研（含库 / 框架文档检索、社交媒体、登录态站点、动态渲染页）的场景。
+description: 通用网络检索与信息核实技能。按目标选择最直接、可核验的网络通道，完成搜索定位、网页抓取、库 / 框架文档查询（find-docs）、社交媒体与登录态站点读取、动态渲染页处理。适用于调研、联网核实、技术选型与信息取证场景。
 ---
 
 ## 核心原则
 
 四步循环：
 
-1. **明确成功标准**：完成需要哪些字段、来源、可信度。
-2. **选最可能直达的起点**：不按固定顺序遍历所有通道。
+1. **明确成功标准**：完成需要哪些字段、来源、可信度与时间范围。
+2. **盘点并选择最可能直达的通道**：先看当前环境实际可用的工具（原生 WebSearch、find-docs、WebFetch、opencli、其他 MCP / 官方 API），再按目标特征选择入口。opencli 是站点适配器与浏览器桥工具，不是唯一检索入口。
 3. **过程校验**：每步结果是证据，对照标准更新判断；方向错了立即调整，不在同一方式上反复重试；搜索没命中也可能意味着目标不存在；遇到弹窗、登录墙等障碍先判断是否真挡住目标——内容可能已在 DOM 中，交互只是展示手段，挡住才处理、没挡住就绕过。
-4. **完成判断**：对照标准确认完成，不过度操作。
+4. **完成判断**：对照标准确认完成，不过度操作；关键结论给出可核验的一手来源。
+
+通道选择以「能否拿到目标字段、结果可核验、成本与风险」为准，不按固定顺序机械遍历。
 
 ## 信息真实性
 
-- 一手信息优于二手：搜索引擎和聚合平台只作发现入口，定位后必须跳一手来源（官网、官方平台、原文）确认。
+- 一手信息优于二手：搜索引擎、聚合平台与 AI 摘要只作发现入口，定位后必须跳一手来源（官网、官方平台、原文）确认。
 - 警惕循环印证：多源引用同一错误会制造真实性假象——定位到一手来源后以一手为准，不靠引用数量判断真伪。
-- 禁用 AI 摘要适配器（`opencli grok/doubao/gemini` 等），其返回属于二手综述。
+- AI 摘要 / 聚合结果（仅 `opencli gemini`，环境可用且已登录时）只能用于发现线索，**不得作为事实依据**；关键结论回到一手来源核实。无法核实时明确标注为未证实线索。
 - 找不到官网时，权威媒体原创报道（非转载）可作次级依据，但须向用户声明转述误差。
 
 | 信息类型 | 一手来源 |
@@ -28,39 +30,43 @@ description: 通用网络检索技能，分多层通道指示如何进行有效�
 
 ## 通道分层
 
-按目标特征选最可能直达的层：
+按目标特征选最可能直达且可核验的层：
 
 | 层 | 触发条件 | 实现 |
 |----|---------|------|
-| **L0** | 查库 / 框架 / 语言 / 工具的官方文档与 API 用法（编码探索、技术选型、版本兼容） | context7 MCP 文档检索（若环境已配置）；未配置或未命中则跳过本层 |
+| **L0** | 查库 / 框架 / 语言 / 工具的官方文档与 API 用法（编码探索、技术选型、版本兼容） | 加载 `find-docs` skill，按其指引检索官方文档；未安装、不可用或未命中则跳过本层走 L3 → L1 |
 | **L1** | URL 已知的简单公开页（静态 / 服务端渲染） | 内置 WebFetch（零依赖，最快） |
-| **L2** | 已知复杂站点，且 opencli 已有适配器 | `opencli <site> <command>`（结构化输出，最省 token） |
-| **L3** | 不知具体目标，需搜索引擎定位 | `opencli google search`（默认）；不可用时用 `duckduckgo` / `brave` 兜底 |
-| **L4** | 前述均不适用 / 失败，或必须浏览器交互、或需兜底检索 | `opencli web read`（公开页渲染）与 `opencli browser *`（通用交互），详见 opencli-browser skill |
+| **L2** | 已知站点，且 opencli 有覆盖目标字段的适配器，或存在官方 API / RSS / 垂直数据源 | `opencli <site> <command>`（结构化输出，最省 token）；也可直接用官方 API |
+| **L3** | 不知具体目标，需搜索引擎定位 | 优先使用环境可用的原生 WebSearch（若有）；否则 `opencli google search`；备选 `duckduckgo` / `brave` 或其他可用引擎 |
+| **L4** | 前述均不适用 / 失败，或必须浏览器交互、访问动态渲染页 | `opencli web read`（公开页渲染）与 `opencli browser *`（通用交互），详见 `opencli-browser` skill |
 
-### L0 文档检索（context7）
+层级是决策参考，不是必须逐层经过的流程。工具或适配器不可用时直接跳到更合适的层。
+
+### L0 文档检索（find-docs）
 
 - 触发：目标是「某个库 / 框架 / 语言 / 工具怎么用」——API、配置、迁移写法、版本差异。编码前期探索技术栈时首选本层，而不是直接上搜索引擎。
-- 前提：环境中已配置 context7 MCP（工具名形如 `mcp__context7__resolve-library-id` / `mcp__context7__query-docs`，以实际可用工具为准）。未配置时本层整体跳过，走 L3 定位官方文档后回 L1 取内容。
-- 用法：先 `resolve-library-id` 取精确 libraryId（同名多结果时优先官方组织 / 高信誉 / 文档量大的条目），再 `query-docs` 查询；每次查询聚焦单一概念，多概念拆成多次；每题合计调用不超过 3 次。
-- 定位：返回内容抓取自官方文档与官方仓库，是文档一手内容的结构化入口，优于搜索引擎结果的二手转述；关键结论存疑或需精确定版时，以 L1 取到的官方文档原文为准。
+- 用法：加载当前环境的 `find-docs` skill 并遵循其指引。若环境中未提供该 skill 或其工具 / 命令不可用，直接跳过本层，不要伪造调用。
+- 定位：检索结果来自官方文档与官方仓库，是文档一手内容的结构化入口；关键结论存疑、需要精确定版或涉及最新变更时，以 L1 取到的官方文档原文为准。
 - 回退：冷门库 / 私有库 / 未收录 / 内容明显滞后于最新版本时，回 L3 定位官方文档再回 L1 取内容；非文档类问题（新闻、讨论、博客）不进本层。
 
 ### L1 WebFetch
 
-- 默认入口，无需 opencli 预检。WebFetch 由小模型按 prompt 定向提取，适合从已知 URL 取特定信息，非全文 dump。
+- 默认入口，无需 opencli 预检。WebFetch 按 prompt 定向提取，适合从已知 URL 取特定信息，非全文 dump。
 - WebFetch 不可用（网络 / 代理 / 被墙）、目标是 JS 渲染的 SPA、或需要 iframe 内嵌内容时，升级到 L4 的 `opencli web read`。
 
-### L2 适配器要点
+### L2 opencli 适配器与结构化数据源
 
-- **L2 永远优先于 L4**：opencli 结构化输出的网页内容远优于原始 HTML。
-- **站点内交互链接可靠，手动拼 URL 不可靠**：适配器返回的 `url` 字段携带平台所需完整上下文（如小红书 `xsec_token`），优先用返回的 `url` 作为下一步入口，不自行拼 URL。
-- 常见登录态社交平台（小红书、微博、知乎、B站、贴吧、虎扑、抖音、X / Twitter、Instagram、Reddit、TikTok 等）大多已有适配器，使用前先 `opencli <site> -h` 确认该站适配器是否存在。
+- **适配器覆盖目标字段时优先于 L4**：opencli 结构化输出的网页内容通常优于原始 HTML。但若适配器缺字段、版本漂移、执行失败，直接升级 L4 或改用官方 API，不必机械先跑一遍适配器。
+- **站点内交互链接可靠，手动拼 URL 不可靠**：适配器返回的 `url` 字段可能携带平台所需完整上下文（如小红书 `xsec_token`），优先用返回的 `url` 作为下一步入口，不自行拼 URL。
+- 常见登录态社交平台（小红书、微博、知乎、B站、贴吧、虎扑、抖音、X / Twitter、Instagram、Reddit、TikTok 等）大多已有适配器；使用前用 `opencli list --site <site>` 或 `opencli <site> -h` 确认。
+- 垂直数据源（GitHub、npm、PyPI、arXiv、Hacker News、Wikipedia 等）与官方 API / RSS 同样属于结构化入口，能用官方接口就直接用。
 
 ### L3 搜索引擎
 
-- 默认 `opencli google search`；不可用 / 被墙 / 结果不足时回退 `duckduckgo` / `brave`（`opencli -h` 顶层帮助的 Site adapters 列表查可用引擎名）。
-- 搜索结果只作发现入口，定位后回 L1 或 L2 取一手内容。
+- 若当前环境提供原生 WebSearch 且结果可用，可直接作为发现入口；否则使用 `opencli google search`。
+- `opencli google search` 输出为干净的 `title / url / snippet / type` 结构化结果，通常无广告包装；但它标记为 `browser: true`，依赖 Chrome 浏览器桥，耗时可能为数秒至十余秒。是否比原生搜索更快、更稳定，按环境实测判断。
+- 备选引擎用 `duckduckgo` / `brave`（用 `opencli list <query>` 或 `opencli -h` 查可用引擎名）。备选引擎可能因反爬或适配器问题返回 `EMPTY_RESULT`，失败时切换引擎、原生搜索或 L4，不要假设兜底一定可用。
+- 搜索结果只作发现入口，定位后回 L1 / L2 / L4 取一手内容。
 
 查询词构造：一句话包含三要素，光杆名词效果最差。
 
@@ -84,42 +90,47 @@ description: 通用网络检索技能，分多层通道指示如何进行有效�
 
 ### L4 浏览器执行
 
-本层工具：`opencli web read`（公开页 Chrome 渲染，L1 升级回退）与 `opencli browser *`（通用交互）。`opencli browser *` 的命令用法（open / click / type / extract / network / screenshot / scroll、选择器契约、stale-ref、网络捕获）**加载 `opencli-browser` skill**。
+本层工具：`opencli web read`（公开页 Chrome 渲染，L1 升级回退）与 `opencli browser *`（通用交互）。`opencli browser *` 的命令用法（open / click / type / extract / network / screenshot / scroll、选择器契约、stale-ref、网络捕获、`--session` 会话）**加载 `opencli-browser` skill**。
 
 **风险须知**：首次进入 L4 前，向用户简短声明「部分站点对浏览器自动化检测严格，存在账号风险，继续即视为接受」。
 
 执行约束：
 
-- 媒体：图片用 `extract` 取 URL 后定向读取；视频用 `/eval` 操控 `<video>`（取时长、seek 关键点、播放 / 暂停）配合 `/screenshot` 采帧分析。
-- 环境：用完自建 tab 即时关闭，不操作用户已有 tab。
-- 时机：部分站点对自动化检测严格，L4 仅在 L2 无适配器或拿不全字段、L3 无果、L1 不可用时使用。
-
-DOM / 反爬事实：
-
-- 页面常含大量已加载未展示内容（轮播非当前帧、折叠区、懒加载占位），以数据结构为单位可直接触达。
-- DOM 有选择器不可跨越的边界（Shadow DOM `shadowRoot`、iframe `contentDocument`），需递归遍历。
-- `/scroll` 到底触发懒加载。
-- 平台「内容不存在」提示**不一定反映真实状态**，可能是 URL 缺参或触发反爬。
-- 短时间密集打开页面触发反爬风控 → 控制节奏。
-
-## 程序化 vs GUI 交互
-
-- **程序化**（L0-L3）：快、精确、省 token；其中 L1-L3 直连网页，易触发反爬。
-- **GUI 交互**（L4）：慢，但最像人、确定性最高。
-- GUI 是程序化的有效探测：通过真实交互观察站点行为（URL 模式、必需参数、跳转逻辑）为程序化提供依据；程序化受阻时 GUI 兜底。
+- 媒体：图片用 `extract` 取 URL 后定向读取；视频用浏览器 eval 操控 `<video>`（取时长、seek 关键点、播放 / 暂停）配合 screenshot 采帧分析。
+- 环境：用完自建 tab 即时关闭，不操作用户已有 tab；使用明确且独立的 `--session` 名称，便于隔离与并行。
+- 时机：L4 仅在 L2 无适配器 / 适配器拿不全字段、L3 无果、L1 不可用或必须交互时使用。
+- DOM / 反爬事实：
+  - 页面常含大量已加载未展示内容（轮播非当前帧、折叠区、懒加载占位），以数据结构为单位可直接触达。
+  - DOM 有选择器不可跨越的边界（Shadow DOM `shadowRoot`、iframe `contentDocument`），需递归遍历。
+  - `scroll` 到底触发懒加载。
+  - 平台「内容不存在」提示**不一定反映真实状态**，可能是 URL 缺参或触发反爬。
+  - 短时间密集打开页面触发反爬风控 → 控制节奏，同站串行并退避。
 
 ## 登录判断
 
 核心问题只有一个：**目标内容拿到了吗？**
 
-1. 先用 L1 / L2 / L3 取内容。
-2. 确认拿不到、且判断「登录能解决」时，先 `opencli <site> whoami` 核查登录态（输出已脱敏；无该命令则跳过）。已登录却仍拿不到，说明问题不在登录态，回通道分层换路径，不在登录上纠缠。
+1. 先用可用的 L0-L3 通道取内容，不要一上来要求登录。
+2. 确认拿不到、且判断「登录能解决」时，先核查登录态：优先 `opencli auth status` 批量查看，或对支持的命令执行 `opencli <site> whoami`（以 `opencli <site> -h` 实际输出为准）。已登录却仍拿不到，说明问题不在登录态，回通道分层换路径，不在登录上纠缠。
 3. 未登录时引导登录：该站支持 `opencli <site> login` 则优先使用——自动打开认证页并等待登录完成，无需用户口头确认；不支持时才请用户手动登录：「当前页面在未登录状态下无法获取 [具体内容]，请在你的浏览器中登录 [网站名]，完成后告诉我继续。」
-4. 登录完成后：有 `whoami` 的站点复核其输出确认成功，无该命令的站点刷新继续；无需重启。
-5. COOKIE / INTERCEPT / UI 策略适配器复用浏览器登录态，无需额外处理。
-6. 涉及多个登录态站点时，可用 `opencli auth status` 批量核查各适配器会话健康度。
+4. 登录完成后：有 `whoami` 的站点复核其输出确认成功，无该命令的站点刷新继续；无需重启。可用 `opencli auth status` 复核会话状态，必要时 `opencli auth refresh`。
+5. 使用浏览器登录态 cookie 的适配器（`browser: true`）直接复用当前浏览器会话，无需额外搬运 cookie。
+6. 涉及多个登录态站点时，可用 `opencli auth status` 批量核查各站点会话健康度。
 
-不要一上来就要求登录。`login` / `whoami` / `auth status` 是否可用，以 `opencli <site> -h` 实际输出为准。
+`login` / `whoami` 命令是否可用，以 `opencli <site> -h` 实际输出为准。
+
+## 浏览器桥与命令字段
+
+opencli 命令帮助中与执行环境相关的字段：
+
+| 字段 | 含义 | 处理 |
+|---|---|---|
+| `browser: true` | 需要 Chrome 浏览器桥（daemon + 扩展 + Chrome 连接） | 失败时先跑 `opencli doctor` 诊断；所有此类适配器与 `opencli browser *` 共用同一 Chrome 桥 |
+| `browser: false` | 纯 HTTP / 本地端点，不占 Chrome | 无需 `doctor`；失败优先看网络、参数与站点响应 |
+| `access: read` | 读取类命令 | 本技能允许使用 |
+| `access: write` | 发布、评论、删除等写操作 | 本技能范围外，不执行 |
+
+不要从通道层号推断是否需要浏览器：例如 `opencli google search` 是 `browser: true`，而 `opencli google news` 是 `browser: false`。以 `<site> <command> -h` 或 `--help -f json/yaml` 的实时输出为准。
 
 ## 并行分治
 
@@ -133,121 +144,88 @@ DOM / 反爬事实：
 
 子 Agent prompt 规范：
 
-- **目标导向措辞**：用「获取 / 了解 / 调研 / 找到」，避免「搜索」（会锚定 L3 搜索引擎，反爬站点可能需 L2 / L4 直达）。
-- **必须写明**：加载 web-access skill 并遵循其指引。
-- 主 Agent 只收摘要，脏数据 / 原始抓取不进主上下文。
+- **目标导向措辞**：用「获取 / 了解 / 调研 / 找到」，避免「搜索」锚定 L3，反爬站点可能需要 L2 / L4 直达。
+- **写明任务约束**：目标、成功标准、需要的字段、来源要求和停止条件直接写进 prompt；复杂任务可要求其加载 `web-access` skill，简单任务无需强制加载完整技能。
+- **主 Agent 只收摘要与关键一手 URL / 引用**：脏数据、原始抓取不进主上下文。
 
-并行约束（opencli 非无竞态）：
+并行约束（opencli 并非无竞态）：
 
-- **反爬维度（同站串行）**：同一站点多次请求必须串行 + 退避，否则触发 429 / 封号；不同站点可并行。与 strategy 无关——`browser:false` 的 PUBLIC 请求同站仍要串行。
-- **资源维度（Chrome 占用）**：全局一个 daemon + 一个 Chrome，所有 `browser:true` 适配器和 L4 命令经它；`browser:false`（PUBLIC）走 Node fetch 不占 Chrome。L4 并行需给每个子 Agent 不同 session 名（如 `probe-a`、`probe-b`），否则抢占同一 tab lease。
+- **反爬维度（同站串行）**：同一站点多次请求必须串行 + 退避，否则可能触发 429 / 验证码 / 封禁；不同站点可并行。与 `browser` 字段无关——`browser: false` 的公开站点请求同站仍要串行。
+- **资源维度（Chrome 占用）**：全局一个 daemon + 一个 Chrome，所有 `browser: true` 适配器和 L4 命令经它；`browser: false` 走 HTTP 不占 Chrome。L4 并行需给每个子 Agent 不同 `--session` 名（如 `probe-a`、`probe-b`），否则抢占同一 tab lease。
 
-节奏：N 个子 Agent 跨 N 个不同站点并行收益最大；同站多查留在单子 Agent 内串行。
+节奏：N 个子 Agent 跨 N 个不同站点并行收益最大；同站多查留在单个子 Agent 内串行。
 
-## 频率预算与失败回退
-
-### 单题预算
+## 频率、停止条件与失败回退
 
 「单个用户问题」= 同一意图链路的一次求解；追问 / 澄清若核心问题未变，仍算同一题。
 
-先建台账，每次执行搜索命令后立即更新：`site` / `query` / `count` / `status`。
+- 同一查询不重复执行。因报错 / 超时 / 验证码 / 反爬 / 登录态异常失败时，先读取错误信息和 hint，判断是否换参数、换源或停止，不盲目重试。
+- 同一站点默认控制在约 **2 次**调用内；这不是硬上限。第 3 次前应有明确的新增理由（如需要新字段、新时间 / 地区范围、新来源类型），并评估反爬与收益。
+- 出现以下任一情况即停止该方向：核心字段已拿到；连续失败 / 验证码 / 429；边际收益明显降低；继续操作的风险高于收益。
+- 停止扩搜时明确说明已有的覆盖范围与缺口，不编造结论。
+- 不需要维护对外展示的台账；多站点 / 长任务时可用内部简短记录（`site` / `query` / `status`）避免重复调用即可。
 
-计数规则：
+失败回退：
 
-- `opencli -h`、`opencli <site> -h`、`<command> -h` 属预检，**不计**。
-- `whoami` / `login` / `auth status` 属登录态核查与引导，**不计**。
-- 一次真正的 `opencli <site> ...` 执行 = 该站 1 次。
-- 因报错 / 超时 / 验证码 / 反爬 / 登录态异常失败也算 1 次，不无限重试。
-
-频率上限：
-
-- 每站默认最多 **2 次**；第 2 次必须有明确理由（加时间 / 地区 / 类别 / 关键词限定）。
-- 不进行第 3 次；信息不足时停止扩搜并明确说明缺口。
-
-### 失败回退
-
-- 单源失败不中止整体搜索。
-- 回退同类其他站点，或回退 L3 搜索引擎。
-- 始终以 `opencli <site> -h` 实际结果为准。
-- 不假设任何站点「绝对可用」。
-
-## 站点经验积累
-
-按主域名存经验到 `refs/site-patterns/{domain}.md`，格式见 `refs/site-patterns/_template.md`。
-
-**操作前必读**：确定目标站点后，若 `refs/site-patterns/{domain}.md` 存在，必须先读其平台特征 / 有效模式 / 已知陷阱作为先验；按经验失败则回退通用模式并更新文件。
-
-域名归并：`{domain}` 用主域名（apex / eTLD+1，不含子域前缀）。opencli 命令的 `domain` 字段常含子域（如 `kyfw.12306.cn`），一律归并到主域名文件（`12306.cn.md`），子域记入 frontmatter `aliases`，不单建。
-
-记录字段：`domain` / `aliases` / `updated` frontmatter + 平台特征 / 适配器命令（含已知坑）/ 有效模式 / 已知陷阱（含发现日期）。
-
-原则：
-
-- 当作「可能有效的提示」而非「保证正确」。
-- 按经验失败则回退通用模式并更新文件。
-- 操作成功后主动写入验证过的事实，不写未确认猜测。
+- 单源失败不中止整体检索。
+- 回退同类其他站点、其他引擎、原生搜索或 L4；也可回退 L3 重新定位后再取一手内容。
+- 始终以 `opencli list` / `opencli <site> -h` 的实际结果和命令错误输出为准。
+- 不假设任何站点或引擎「绝对可用」，包括备选搜索引擎。
 
 ## 查询结束汇报
 
-每次查询末尾追加：
+复杂查询（涉及多个站点、多次调用、发生回退或跳过）在回答末尾附简短来源摘要：
 
 ```md
 搜索摘要
 - 网站：<site1> | 查询词：<term1> | 次数：<n>
 - 网站：<site2> | 查询词：<term2>；<term3> | 次数：<n>
-- 文档检索：context7 | 次数：<n>（未使用则省略此行）
-- 已跳过：<site3>，原因：不可用 / 达到频率上限
+- 文档检索：find-docs | 主题：<topic>（未使用则省略）
+- 已跳过：<site3>，原因：不可用 / 达到停止条件
 ```
+
+简单单页查询无需固定模板。次数未统计时可省略，不要虚构次数；关键结论应附一手来源 URL。
 
 ## 范围说明
 
-聚焦读类调研（搜索 / 抓取 / 核实 / 调研）。发布、评论、点赞等写操作不在范围；登录仅用于读取登录态内容。
+聚焦读类调研（搜索 / 抓取 / 核实 / 调研）。发布、评论、点赞、删除等写操作不在范围；登录仅用于读取登录态内容。
 
-opencli 无「本地书签 / 历史检索」能力（原 `find-url` 已弃）。需定位「之前看过的页面」「公司内部系统」等公网搜不到的目标时，需另行配备本地检索工具。
+opencli 不提供本地书签或历史检索能力。需定位「之前看过的页面」「公司内部系统」等公网搜不到的目标时，需另行配备本地检索工具。
 
 ## opencli 基本操作
 
-### 命令语法与 strategy
+### 命令语法与输出
 
-统一入口 `opencli <site> <command> [args] [options]`。每个适配器命令带 `strategy` 标签，决定是否需要浏览器：
-
-| strategy | 需 Chrome | 含义 |
-|---|---|---|
-| `PUBLIC` | 否 | 纯 HTTP，无需登录 |
-| `LOCAL` | 否 | 本地 / 开发端点 |
-| `COOKIE` | 是 | 复用浏览器登录态 cookie |
-| `INTERCEPT` | 是 | 自动开窗捕获带签名请求 |
-| `UI` | 是 | 完整 DOM 交互 |
-
-`COOKIE` / `INTERCEPT` / `UI` 需 Chrome 已登录目标站 + 已装 opencli 扩展；命令复用当前会话凭证，无需重新登录。
-
-### 通用 flag
+统一入口 `opencli <site> <command> [args] [options]`。常见全局 flag：
 
 | flag | 作用 |
 |---|---|
-| `-f, --format <fmt>` | `table`（TTY 默认）/ `yaml`（非 TTY 默认）/ `json` / `plain` / `md` / `csv`。Agent 优先 `yaml` 或 `json` 拿结构化输出 |
+| `-f, --format <fmt>` | `json` / `yaml` / `table` / `plain` / `md` / `csv`。Agent 优先 `json` 或 `yaml` 拿结构化输出；需要表格展示时用 `table` / `md` |
 | `-v, --verbose` | 调试日志 + 失败堆栈 |
+| `--trace <mode>` | 采集 trace 用于排障（`off` / `on` / `retain-on-failure`） |
 
-命令专属 flag（`--limit`、`--tab`、`--filter` 等）非通用，以 `<site> <command> -h` 为准。
+命令专属 flag（`--limit`、`--lang` 等）非通用，以 `<site> <command> -h` 为准。
+
+失败时命令通常返回非零退出码，并在 stdout 输出 JSON 错误包：
+
+```json
+{"ok":false,"error":{"code":"...","message":"...","hint":"...","exitCode":...}}
+```
+
+读取 `error.code` / `hint` 判断调整方向；空结果与执行失败不是一回事，不要混淆。
 
 ### 发现与预检
 
-每次使用 opencli 前必须先做（不计入搜索次数）：
+每次使用 opencli 前按需做以下预检（预检和帮助不计入搜索次数，但避免重复同一站点）：
 
-- `opencli -h` —— 顶层帮助，紧凑列出全部适配器名（Site / App / External adapters），用于定位候选站点的确切适配器名；**不要用 `opencli list`**，其全量输出超长（百万字符级）。
-- 选定站点后：`opencli <site> -h` —— 查看子命令；**适配器不存在时回退为顶层帮助**，以输出首行是否为 `Usage: opencli <site> <command>` 判断存在与否。
-- 需结构化细节（`browser` / `domain` / `access` / 各命令参数）：`opencli <site> --help -f yaml`。
-- 锁定子命令后：`opencli <site> <command> -h` —— 查看参数、输出列、策略。
-
-例外：L0 context7 与 L1 WebFetch 的公开页无需 opencli 预检。
-
-禁止在文档里硬编码命令签名或假设参数；一律以 `-h` 实时输出为准，避免文档漂移。
-
-### 排障
-
-`COOKIE` / `INTERCEPT` / `UI` 适配器或 `opencli browser *` 失败时，先跑 `opencli doctor` 诊断浏览器桥（daemon + 扩展 + Chrome 连接）。`PUBLIC` / `LOCAL` 适配器和 `opencli -h` / `opencli <site> -h` 预检不依赖浏览器桥，无需 doctor 绿。
+- `opencli list` —— 紧凑分页输出（默认 25 条，返回 `total` / `nextOffset`）。按关键词查找用 `opencli list <query>`；按站点查找用 `opencli list --site <site> --limit <n>`；有 `nextOffset` 时用 `--offset <nextOffset>` 继续，不能仅凭首屏判断适配器不存在，也不要把全量列表倒入上下文。
+- `opencli -h` —— 顶层帮助，查看命令类别与适配器名概览。
+- `opencli skills list` / `opencli skills read <skill>` —— 读取 opencli 自带的官方说明（如 `opencli-usage`、`opencli-browser`）。
+- 选定站点后：`opencli <site> -h` 或 `opencli <site> --help -f json/yaml` —— 查看子命令、`browser` / `access` / `domain` 字段、参数和输出列；锁定子命令后再 `opencli <site> <command> -h`。
+- 不要在文档或脚本里硬编码命令签名或假设参数；一律以 `-h` / `--help -f json|yaml` 的实时输出为准，避免版本漂移。
 
 ## 参考文件与协作 skill
 
-- `refs/site-patterns/_template.md` —— 站点经验记录模板；站点经验按域名存于 `refs/site-patterns/{domain}.md`，按需读写。
-- **`opencli-browser` skill** —— L4 浏览器执行的命令参考（opencli browser 子命令、选择器契约、网络捕获等），进入 L4 时加载。
+- **`find-docs` skill** —— L0 文档检索入口（库 / 框架 / 语言 / 工具的官方文档与 API 查询），按需加载。
+- **`opencli-browser` skill** —— L4 浏览器执行的命令参考（opencli browser 子命令、选择器契约、网络捕获、session 等），进入 L4 时加载。
+- **opencli 自带说明** —— 可通过 `opencli skills list` 查看，常见有 `opencli-usage`、`opencli-browser`、`opencli-adapter-author`、`opencli-autofix`。
